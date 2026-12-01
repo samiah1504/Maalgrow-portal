@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, ExternalLink, FileText, Printer, Receipt } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, FileText, Printer, Receipt } from "lucide-react";
 import type { PickerCycle, PickerSeries } from "../_cycle-picker";
 
 type Holder = {
@@ -255,13 +255,26 @@ export function ReportPreview({
 
         <div className="flex-1" />
 
+        {/* A real PDF file from the server: saves on any phone or computer,
+            ready to send to an investor directly */}
+        <a
+          href={src ? `${src}&format=pdf` : "#"}
+          download
+          data-testid="download-pdf"
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg bg-primary-700 px-3 py-2 text-xs font-semibold text-white",
+            !src && "pointer-events-none opacity-40"
+          )}
+        >
+          <Download className="h-3.5 w-3.5" /> Download PDF
+        </a>
         <button
           type="button"
           onClick={print}
           disabled={!src}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-40"
         >
-          <Printer className="h-3.5 w-3.5" /> Print / Save as PDF
+          <Printer className="h-3.5 w-3.5" /> Print
         </button>
         <a
           href={src || "#"}

@@ -9,6 +9,10 @@ import {
   renderCreditNoteDocument,
   renderReportDocument,
 } from "@/lib/mudarabah/report-html";
+import { htmlToPdf, statementFilename } from "@/lib/mudarabah/pdf";
+
+// Drawing a PDF starts a browser on the server; give it time.
+export const maxDuration = 60;
 
 const ADMIN_ROLES = ["super_admin", "administrator"];
 
@@ -19,6 +23,10 @@ const ADMIN_ROLES = ["super_admin", "administrator"];
 //   &investmentId=…            → that investor's report, as an HTML
 //                                document the browser can print
 //   &investmentId=…&doc=note   → their withholding tax credit note
+//   …&format=pdf               → the same document as a PDF download,
+//                                for an investor who needs the file
+//                                itself (works on phones, where
+//                                printing a preview frame does not)
 //
 // Admin only. Per-product figures never enter the response: the
 // renderer is fed ReportFigures, which has no product-shaped field.
@@ -110,6 +118,27 @@ export async function GET(request: Request) {
         },
         { status: 404 }
       );
+    }
+
+    if (url.searchParams.get("format") === "pdf") {
+      const pdf = await htmlToPdf(html);
+      const base = statementFilename(
+        source.cycle.seriesName,
+        source.cycle.cycleLabel,
+        doc === "note" ? "Credit-Note" : "Statement"
+      ).replace(/\.pdf$/, "");
+      const who = String(holding.investorName ?? "")
+        .replace(/[^\w\s-]/g, " ")
+        .trim()
+        .replace(/\s+/g, "-");
+      const filename = `${base}${who ? `-${who}` : ""}.pdf`;
+      return new NextResponse(new Uint8Array(pdf), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "no-store",
+        },
+      });
     }
 
     return new NextResponse(html, {

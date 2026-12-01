@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
    * behind. The function then boots, finds no browser to unpack, and
    * every statement fails to build.
    *
-   * Only the three routes that actually render a PDF. A blanket '/*'
+   * Only the four routes that actually render a PDF. A blanket '/*'
    * would staple 67MB onto every function in the deployment and push
    * the whole thing towards the platform's unzipped size limit for no
    * benefit — none of the others has ever launched a browser.
@@ -67,6 +67,10 @@ const nextConfig: NextConfig = {
       "./node_modules/@sparticuz/chromium/bin/**/*",
     ],
     "/api/admin/wht": ["./node_modules/@sparticuz/chromium/bin/**/*"],
+    // The investor report / credit note download (format=pdf)
+    "/api/admin/mudarabah/report": [
+      "./node_modules/@sparticuz/chromium/bin/**/*",
+    ],
   },
 };
 
