@@ -46,8 +46,9 @@ async function go(path) { const r = await page.goto(BASE + path, { waitUntil: "n
 const text = () => page.evaluate(() => document.body.innerText);
 const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
 
-const cycleId = "30000000-0000-0000-0000-0000000000c1";
-const inv = sql(`select id from investments where cycle_id='${cycleId}' limit 1`);
+// Any investment the seed (or an earlier suite) left, and its cycle
+const [inv, cycleId] = sql(`select i.id || '|' || i.cycle_id from investments i join cycles c on c.id = i.cycle_id
+  join series s on s.id = c.series_id where s.name = 'A' and i.status <> 'cancelled' order by i.created_at limit 1`).split("|");
 const name = sql(`select inv.full_name from investments i join investors inv on inv.id = i.investor_id where i.id='${inv}'`);
 
 // The download itself, as an administrator
