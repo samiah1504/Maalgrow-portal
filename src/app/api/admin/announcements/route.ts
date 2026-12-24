@@ -22,7 +22,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("announcements")
     .select(
-      "id, title, content, target_audience, recipient_count, is_published, created_at"
+      "id, title, content, target_audience, target_series, recipient_count, is_published, created_at"
     )
     .order("created_at", { ascending: false })
     .limit(50);
@@ -43,6 +43,8 @@ export async function POST(request: Request) {
       title?: string;
       message?: string;
       audience?: string;
+      /** With audience "series": the series it goes to, e.g. ["B"] (067) */
+      series?: string[];
       actionUrl?: string;
     };
 
@@ -53,12 +55,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await supabase.rpc("broadcast_announcement", {
-      p_title: body.title.trim(),
-      p_body: body.message.trim(),
-      p_audience: body.audience ?? "investors",
-      p_action_url: body.actionUrl?.trim() || null,
-    });
+    if (body.audience === "series" && !(Array.isArray(body.series) && body.series.length > 0)) {
+      return NextResponse.json({ error: "Choose at least one series" }, { status: 400 });
+    }
+
+    // To chosen series: only investors currently invested in them (067).
+    // Otherwise All / Investors / Admins, as before (028).
+    const { data, error } =
+      body.audience === "series"
+        ? await supabase.rpc("broadcast_announcement_to_series", {
+            p_title: body.title.trim(),
+            p_body: body.message.trim(),
+            p_series: body.series!.map((s) => String(s)),
+            p_action_url: body.actionUrl?.trim() || null,
+          })
+        : await supabase.rpc("broadcast_announcement", {
+            p_title: body.title.trim(),
+            p_body: body.message.trim(),
+            p_audience: body.audience ?? "investors",
+            p_action_url: body.actionUrl?.trim() || null,
+          });
 
     if (error) {
       return NextResponse.json(

@@ -1156,6 +1156,8 @@ export type Database = {
           // wrote, counted at the moment of sending.
           recipient_count: number;
           action_url: string | null;
+          /** Migration 067 — the series it was sent to; null when sent to All / Investors / Admins */
+          target_series: string[] | null;
           is_published: boolean;
           published_at: string | null;
           expires_at: string | null;
@@ -1387,6 +1389,16 @@ export type Database = {
           p_title: string;
           p_body: string;
           p_audience?: string;
+          p_action_url?: string | null;
+        };
+        Returns: Json;
+      };
+      // Migration 067 — to the investors currently invested in the chosen series
+      broadcast_announcement_to_series: {
+        Args: {
+          p_title: string;
+          p_body: string;
+          p_series: string[];
           p_action_url?: string | null;
         };
         Returns: Json;

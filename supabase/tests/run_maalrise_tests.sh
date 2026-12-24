@@ -103,6 +103,11 @@ awk '/^-- >>> 066 BODY START/{f=1;next} /^-- <<< 066 BODY END/{f=0} f' supabase/
   || { echo "FAIL: the 066 part differs from the migration"; exit 1; }
 grep -q '^[[:space:]]' supabase/checks/066_parts/066_part_1_of_1.sql && { echo "FAIL: the 066 part has indented lines (phone paste)"; exit 1; }
 echo "PASS: the 066 part is identical to the migration body and has no indentation"
+awk '/^-- >>> 067 BODY START/{f=1;next} /^-- <<< 067 BODY END/{f=0} f' supabase/checks/067_parts/067_part_1_of_1.sql \
+  | cmp -s - <(awk '/^BEGIN;$/{f=1;next} /^COMMIT;$/{f=0} f' supabase/migrations/067_announcements_to_series.sql) \
+  || { echo "FAIL: the 067 part differs from the migration"; exit 1; }
+grep -q '^[[:space:]]' supabase/checks/067_parts/067_part_1_of_1.sql && { echo "FAIL: the 067 part has indented lines (phone paste)"; exit 1; }
+echo "PASS: the 067 part is identical to the migration body and has no indentation"
 
 dropdb --if-exists "$DB"
 createdb "$DB"
@@ -118,7 +123,7 @@ CREATE SCHEMA IF NOT EXISTS storage;
 CREATE TABLE IF NOT EXISTS storage.buckets (id TEXT PRIMARY KEY, name TEXT, public BOOLEAN);
 SQL
 for f in supabase/migrations/0*.sql; do
-  [[ "$f" == *051_maalrise_core.sql || "$f" == *052_maalrise_distributions.sql || "$f" == *053_maalrise_capital_settlement.sql || "$f" == *054_maalrise_investor_portal.sql || "$f" == *055_maalrise_go_live.sql || "$f" == *056_maalrise_super_admin_self_approval.sql || "$f" == *057_maalrise_cycle_emails.sql || "$f" == *058_maalrise_activation_warnings.sql || "$f" == *059_maalrise_view_as_investor.sql || "$f" == *060_maalrise_reopen_cycle.sql || "$f" == *061_maalrise_move_funding.sql || "$f" == *062_maalrise_held_payments_and_kyc.sql || "$f" == *063_maalrise_follow_maalgrow_edits.sql || "$f" == *064_maalgrow_cycle_length.sql || "$f" == *065_maalgrow_next_cycle_six_months.sql || "$f" == *066_maalgrow_series_c_next_cycle.sql ]] && continue
+  [[ "$f" == *051_maalrise_core.sql || "$f" == *052_maalrise_distributions.sql || "$f" == *053_maalrise_capital_settlement.sql || "$f" == *054_maalrise_investor_portal.sql || "$f" == *055_maalrise_go_live.sql || "$f" == *056_maalrise_super_admin_self_approval.sql || "$f" == *057_maalrise_cycle_emails.sql || "$f" == *058_maalrise_activation_warnings.sql || "$f" == *059_maalrise_view_as_investor.sql || "$f" == *060_maalrise_reopen_cycle.sql || "$f" == *061_maalrise_move_funding.sql || "$f" == *062_maalrise_held_payments_and_kyc.sql || "$f" == *063_maalrise_follow_maalgrow_edits.sql || "$f" == *064_maalgrow_cycle_length.sql || "$f" == *065_maalgrow_next_cycle_six_months.sql || "$f" == *066_maalgrow_series_c_next_cycle.sql || "$f" == *067_announcements_to_series.sql ]] && continue
   q -q -f "$f" >/dev/null
 done
 echo "scratch database: stub + migrations 001–050"
@@ -488,6 +493,26 @@ if q -q -f supabase/checks/066_parts/066_part_1_of_1.sql >/dev/null 2>&1; then e
 [ "$(summary_of supabase/checks/maalgrow_066_postapply.sql all_ok)" = "t" ] || { echo "FAIL: 066 part"; exit 1; }
 echo "PASS: 066 preflight, post-apply, schema unchanged, rollback restores the data, one SQL Editor part (repeat refused)"
 
+# 067 (announcements to the investors of chosen series)
+[ "$(summary_of supabase/checks/maalgrow_067_preflight.sql ready_to_apply)" = "true" ] || { echo "FAIL: 067 preflight not ready"; q -f supabase/checks/maalgrow_067_preflight.sql; exit 1; }
+N0=$(fingerprint_of supabase/checks/maalgrow_067_preflight.sql)
+touched67() { q -c "SELECT md5(coalesce(string_agg(x, E'\n' ORDER BY x), '')) FROM (
+    SELECT proname || pg_get_functiondef(oid) || coalesce(proacl::TEXT, '') AS x FROM pg_proc
+     WHERE pronamespace = 'public'::regnamespace AND proname IN ('announcement_series_recipients', 'broadcast_announcement_to_series')
+    UNION ALL SELECT column_name || data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'announcements') s"; }
+Y0=$(touched67)
+q -q -f supabase/migrations/067_announcements_to_series.sql
+[ "$(summary_of supabase/checks/maalgrow_067_postapply.sql all_ok)" = "t" ] || { echo "FAIL: 067 post-apply"; q -f supabase/checks/maalgrow_067_postapply.sql; exit 1; }
+[ "$(fingerprint_of supabase/checks/maalgrow_067_postapply.sql)" = "$N0" ] || { echo "FAIL: 067 changed an object it should not touch"; exit 1; }
+q -q -f supabase/checks/maalgrow_067_rollback.sql >/dev/null
+[ "$(fingerprint_of supabase/checks/maalgrow_067_preflight.sql)" = "$N0" ] && [ "$(touched67)" = "$Y0" ] \
+  && [ "$(summary_of supabase/checks/maalgrow_067_preflight.sql ready_to_apply)" = "true" ] || { echo "FAIL: 067 rollback did not restore everything exactly"; exit 1; }
+q -q -f supabase/checks/067_parts/067_part_1_of_1.sql >/dev/null
+if q -q -f supabase/checks/067_parts/067_part_1_of_1.sql >/dev/null 2>&1; then echo "FAIL: the 067 part ran twice"; exit 1; fi
+[ "$(summary_of supabase/checks/maalgrow_067_postapply.sql all_ok)" = "t" ] && [ "$(fingerprint_of supabase/checks/maalgrow_067_postapply.sql)" = "$N0" ] \
+  || { echo "FAIL: 067 part"; exit 1; }
+echo "PASS: 067 preflight, post-apply, fingerprint, rollback removes everything it added, one SQL Editor part (repeat refused)"
+
 # 6. scenarios
 psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalrise_core_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) R[0-9]+b?:.*"
 psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalrise_distribution_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) R[0-9]+b?:.*|ERROR:.*"
@@ -502,6 +527,7 @@ psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalrise_move_funding_scenari
 psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalrise_held_payments_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) R[0-9]+b?:.*|ERROR:.*"
 psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalrise_follow_edits_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) R[0-9]+b?:.*|ERROR:.*"
 psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalgrow_cycle_length_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) L[0-9]+.*|ERROR:.*"
+psql -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/maalgrow_announce_series_scenarios.sql 2>&1 | grep -oE "(PASS|FAIL) S[0-9]+.*|ERROR:.*"
 npx tsx scripts/test-maalrise-sql-contract.ts "$DB" | grep -E "PASS|FAIL"
 npx tsx scripts/check-unfiltered-writes.ts "$DB"
 
@@ -514,8 +540,8 @@ for t in supabase/tests/*_scenarios.sql; do
   [[ "$t" == *maalrise* ]] && continue
   s=$(basename "$t" .sql)
   dropdb --if-exists "mr_$s"; createdb -T "$DB" "mr_$s"
-  psql -d "mr_$s" -v ON_ERROR_STOP=1 -q -f "$t" >/dev/null 2>&1 || { echo "FAIL: MaalGrow $s with 051–066 applied (series at 3 months)"; exit 1; }
+  psql -d "mr_$s" -v ON_ERROR_STOP=1 -q -f "$t" >/dev/null 2>&1 || { echo "FAIL: MaalGrow $s with 051–067 applied (series at 3 months)"; exit 1; }
   dropdb "mr_$s"; n=$((n + 1))
 done
 psql -d postgres -qc "ALTER DATABASE $DB WITH is_template false"
-echo "PASS: all $n existing MaalGrow scenarios pass with 051–066 applied (series at 3 months)"
+echo "PASS: all $n existing MaalGrow scenarios pass with 051–067 applied (series at 3 months)"

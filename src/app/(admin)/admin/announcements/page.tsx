@@ -37,10 +37,22 @@ export default async function AdminAnnouncementsPage() {
   const { data } = await supabase
     .from("announcements")
     .select(
-      "id, title, content, target_audience, recipient_count, is_published, created_at"
+      "id, title, content, target_audience, target_series, recipient_count, is_published, created_at"
     )
     .order("created_at", { ascending: false })
     .limit(50);
 
-  return <AnnouncementsScreen rows={data ?? []} />;
+  // The series an announcement can be sent to (067)
+  const { data: series } = await supabase
+    .from("series")
+    .select("name")
+    .eq("is_active", true)
+    .order("name");
+
+  return (
+    <AnnouncementsScreen
+      rows={data ?? []}
+      seriesOptions={(series ?? []).map((s) => String(s.name))}
+    />
+  );
 }

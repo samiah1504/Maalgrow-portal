@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Megaphone, Plus, Globe, Lock, Trash2, Send, Loader2, Pencil } from "lucide-react";
+import { Megaphone, Plus, Globe, Lock, Trash2, Send, Loader2, Pencil, Layers } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,17 +14,22 @@ type Announcement = {
   title: string;
   body: string;
   audience: "all" | "investors" | "admins";
+  /** 067: the series it went to, when it went to chosen series */
+  series: string[];
   published: boolean;
   created_at: string;
   /** How many people it actually reached, counted when it was sent */
   recipients: number;
 };
 
+type AudienceChoice = "all" | "investors" | "admins" | "series";
+
 export type ApiRow = {
   id: string;
   title: string;
   content: string;
   target_audience: "all" | "investors" | "admins";
+  target_series?: string[] | null;
   recipient_count: number;
   is_published: boolean;
   created_at: string;
@@ -38,13 +43,14 @@ function formatRelative(dateStr: string) {
   return `${days} days ago`;
 }
 
-export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
+export function AnnouncementsScreen({ rows, seriesOptions = [] }: { rows: ApiRow[]; seriesOptions?: string[] }) {
   const router = useRouter();
   const announcements: Announcement[] = rows.map((a) => ({
     id: a.id,
     title: a.title,
     body: a.content,
     audience: a.target_audience,
+    series: a.target_series ?? [],
     published: a.is_published,
     created_at: a.created_at,
     recipients: a.recipient_count ?? 0,
@@ -53,7 +59,11 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [audience, setAudience] = useState<"all" | "investors" | "admins">("investors");
+  const [audience, setAudience] = useState<AudienceChoice>("investors");
+  /** With audience "series": which ones (067) */
+  const [chosenSeries, setChosenSeries] = useState<string[]>([]);
+  const toggleSeries = (s: string) =>
+    setChosenSeries((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s].sort()));
   /** Set while correcting one that has already gone out. */
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -61,7 +71,8 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
     setEditingId(a.id);
     setTitle(a.title);
     setBody(a.body);
-    setAudience(a.audience);
+    setAudience(a.series.length > 0 ? "series" : a.audience);
+    setChosenSeries(a.series);
     setShowForm(true);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -72,11 +83,16 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
     setTitle("");
     setBody("");
     setAudience("investors");
+    setChosenSeries([]);
   };
 
   const handleCreate = async () => {
     if (!title.trim() || !body.trim()) {
       toast.error("An announcement needs a title and a message.");
+      return;
+    }
+    if (!editingId && audience === "series" && chosenSeries.length === 0) {
+      toast.error("Choose at least one series.");
       return;
     }
     setSending(true);
@@ -91,6 +107,8 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
         body: JSON.stringify(
           editingId
             ? { id: editingId, title, message: body }
+            : audience === "series"
+            ? { title, message: body, audience, series: chosenSeries }
             : { title, message: body, audience }
         ),
       });
@@ -192,10 +210,12 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
             </div>
             <div className="space-y-1.5" hidden={Boolean(editingId)}>
               <label className="text-sm font-medium text-foreground">Audience</label>
-              <div className="flex gap-3">
-                {(["investors", "all", "admins"] as const).map((a) => (
+              <div className="flex flex-wrap gap-3">
+                {(["investors", "series", "all", "admins"] as const).map((a) => (
                   <button
                     key={a}
+                    type="button"
+                    data-testid={`audience-${a}`}
                     onClick={() => setAudience(a)}
                     className={`rounded-lg px-4 py-2 text-sm font-medium border transition-colors ${
                       audience === a
@@ -203,10 +223,36 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
                         : "border-border bg-surface text-muted hover:bg-surface-2"
                     }`}
                   >
-                    {audienceConfig[a].label}
+                    {a === "series" ? "Chosen series" : audienceConfig[a].label}
                   </button>
                 ))}
               </div>
+              {audience === "series" && (
+                <div className="space-y-1.5 pt-1" data-testid="series-picker">
+                  <div className="flex flex-wrap gap-2">
+                    {seriesOptions.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        data-testid={`series-${s}`}
+                        onClick={() => toggleSeries(s)}
+                        className={`rounded-full px-4 py-1.5 text-sm font-semibold border transition-colors ${
+                          chosenSeries.includes(s)
+                            ? "border-primary-700 bg-primary-700 text-white"
+                            : "border-border bg-surface text-foreground hover:bg-surface-2"
+                        }`}
+                      >
+                        Series {s}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted">
+                    Goes only to investors currently invested in the series you choose —
+                    anyone with a running investment, or one that has just matured and
+                    not yet exited. Someone in two chosen series gets it once.
+                  </p>
+                </div>
+              )}
             </div>
             <div className="flex gap-3 pt-2">
               <Button
@@ -244,7 +290,14 @@ export function AnnouncementsScreen({ rows }: { rows: ApiRow[] }) {
       ) : (
         <div className="space-y-4">
           {announcements.map((announcement) => {
-            const config = audienceConfig[announcement.audience];
+            const config =
+              announcement.series.length > 0
+                ? {
+                    label: `Series ${announcement.series.join(", ")}`,
+                    icon: <Layers className="h-3 w-3" />,
+                    variant: "approved" as const,
+                  }
+                : audienceConfig[announcement.audience];
             return (
               <Card key={announcement.id}>
                 <CardContent className="py-4">

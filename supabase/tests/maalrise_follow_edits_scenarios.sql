@@ -127,7 +127,7 @@ BEGIN
 
   -- Paid payments keep the account they went to
   PERFORM pg_temp.as_user('admin');
-  PERFORM maalrise_mark_line_paid((SELECT id FROM maalrise_distribution_lines WHERE distribution_id = d), CURRENT_DATE, 'FE-PAID');
+  PERFORM maalrise_mark_line_paid((SELECT id FROM maalrise_distribution_lines WHERE distribution_id = d), maalrise_today(), 'FE-PAID');
   PERFORM pg_temp.as_user('none');
   UPDATE investors SET account_number = '0333333333' WHERE id = '20000000-0000-0000-0000-00000000e811';
   res := maalrise_bank_from_maalgrow_edit('20000000-0000-0000-0000-00000000e811', 'a0000000-0000-0000-0000-00000000e801');
