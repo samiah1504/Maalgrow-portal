@@ -14,6 +14,8 @@ WHERE oid = to_regprocedure('public.broadcast_announcement_to_series(text,text,t
 ('Only current investors receive it', EXISTS (SELECT 1 FROM pg_proc
 WHERE oid = to_regprocedure('public.announcement_series_recipients(text[])') AND prosrc LIKE '%next_investment_id IS NULL%' AND prosrc LIKE '%withdrawn%')),
 ('The recipient list is not callable from the API', NOT has_function_privilege('public', 'announcement_series_recipients(text[])', 'EXECUTE')),
+('MaalRise funding uses the Lagos day', EXISTS (SELECT 1 FROM pg_proc
+WHERE proname = 'maalrise_record_funding' AND prosrc LIKE '%p_received_on > maalrise_today()%')),
 ('Existing announcements are unchanged', NOT EXISTS (SELECT 1 FROM announcements WHERE target_series IS NOT NULL
 AND created_at < (SELECT MIN(created_at) FROM audit_logs WHERE action = 'maalgrow_067_applied')))
 )
@@ -24,7 +26,7 @@ UNION ALL SELECT '>>> all_ok', NOT EXISTS (SELECT 1 FROM checks WHERE NOT ok);
 SELECT md5(string_agg(kind || '|' || name || '|' || def, E'\n' ORDER BY kind, name)) AS existing_schema_fingerprint,
 COUNT(*) AS objects
 FROM (
-WITH fns(n) AS (VALUES ('announcement_series_recipients'), ('broadcast_announcement_to_series'))
+WITH fns(n) AS (VALUES ('announcement_series_recipients'), ('broadcast_announcement_to_series'), ('maalrise_record_funding'))
 SELECT 'column' AS kind, table_schema||'.'||table_name||'.'||column_name AS name,
 md5(data_type||coalesce(column_default,'')||is_nullable) AS def
 FROM information_schema.columns WHERE table_schema IN ('public','auth')

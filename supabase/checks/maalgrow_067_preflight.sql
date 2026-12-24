@@ -19,7 +19,7 @@ UNION ALL SELECT '>>> ready_to_apply', (NOT EXISTS (SELECT 1 FROM checks WHERE N
 SELECT md5(string_agg(kind || '|' || name || '|' || def, E'\n' ORDER BY kind, name)) AS existing_schema_fingerprint,
 COUNT(*) AS objects
 FROM (
-WITH fns(n) AS (VALUES ('announcement_series_recipients'), ('broadcast_announcement_to_series'))
+WITH fns(n) AS (VALUES ('announcement_series_recipients'), ('broadcast_announcement_to_series'), ('maalrise_record_funding'))
 SELECT 'column' AS kind, table_schema||'.'||table_name||'.'||column_name AS name,
 md5(data_type||coalesce(column_default,'')||is_nullable) AS def
 FROM information_schema.columns WHERE table_schema IN ('public','auth')

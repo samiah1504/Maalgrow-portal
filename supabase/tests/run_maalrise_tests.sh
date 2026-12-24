@@ -498,7 +498,7 @@ echo "PASS: 066 preflight, post-apply, schema unchanged, rollback restores the d
 N0=$(fingerprint_of supabase/checks/maalgrow_067_preflight.sql)
 touched67() { q -c "SELECT md5(coalesce(string_agg(x, E'\n' ORDER BY x), '')) FROM (
     SELECT proname || pg_get_functiondef(oid) || coalesce(proacl::TEXT, '') AS x FROM pg_proc
-     WHERE pronamespace = 'public'::regnamespace AND proname IN ('announcement_series_recipients', 'broadcast_announcement_to_series')
+     WHERE pronamespace = 'public'::regnamespace AND proname IN ('announcement_series_recipients', 'broadcast_announcement_to_series', 'maalrise_record_funding')
     UNION ALL SELECT column_name || data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'announcements') s"; }
 Y0=$(touched67)
 q -q -f supabase/migrations/067_announcements_to_series.sql

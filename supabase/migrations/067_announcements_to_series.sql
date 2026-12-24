@@ -17,8 +17,11 @@
 --    has fully exited is left out. One notification per person, even
 --    when they are in two of the chosen series. Administrators only,
 --    one transaction, audited, as 028.
--- Nothing else changes: editing and withdrawing an announcement (028,
--- 029) already work on any announcement.
+-- 3. maalrise_record_funding uses the Lagos day for "not in the future"
+--    (it used the server's UTC day, refusing today's date from midnight
+--    to 1am in Lagos). Nothing else in it changes.
+-- Editing and withdrawing an announcement (028, 029) already work on
+-- any announcement.
 -- ============================================================
 
 BEGIN;
@@ -116,5 +119,35 @@ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
 GRANT EXECUTE ON FUNCTION broadcast_announcement_to_series(TEXT, TEXT, TEXT[], TEXT) TO authenticated;
 END IF;
 END $$;
+
+-- Also: recording MaalRise funding compared the date with the server's
+-- (UTC) day, so from midnight to 1am in Lagos "today" was refused as
+-- "in the future". It now uses the Lagos day, as the rest of MaalRise
+-- does (maalrise_today, 052). As 051 otherwise.
+CREATE OR REPLACE FUNCTION maalrise_record_funding(p_cycle UUID, p_investor UUID, p_units INTEGER,
+p_amount_kobo BIGINT, p_received_on DATE, p_reference TEXT)
+RETURNS UUID AS $$
+DECLARE
+v_cycle maalrise_cycles%ROWTYPE;
+v_id    UUID;
+BEGIN
+IF NOT maalrise_can_finance() THEN RAISE EXCEPTION 'Unauthorized'; END IF;
+SELECT * INTO v_cycle FROM maalrise_cycles WHERE id = p_cycle;
+IF NOT FOUND THEN RAISE EXCEPTION 'Cycle not found'; END IF;
+IF v_cycle.status NOT IN ('draft', 'terms_submitted', 'terms_approved') THEN
+RAISE EXCEPTION 'Funding can only be recorded before the Cycle is activated';
+END IF;
+IF p_amount_kobo <> p_units::BIGINT * v_cycle.unit_price_kobo THEN
+RAISE EXCEPTION 'Amount % is not % units × unit price %', p_amount_kobo, p_units, v_cycle.unit_price_kobo;
+END IF;
+IF p_received_on > maalrise_today() THEN RAISE EXCEPTION 'Funding cannot be dated in the future'; END IF;
+INSERT INTO maalrise_investor_fundings (cycle_id, maalrise_investor_id, units, amount_kobo, received_on, reference, recorded_by)
+VALUES (p_cycle, p_investor, p_units, p_amount_kobo, p_received_on, trim(p_reference), auth.uid())
+RETURNING id INTO v_id;
+PERFORM create_audit_log('maalrise_record_funding', 'maalrise_investor_funding', v_id::TEXT, NULL,
+jsonb_build_object('cycle_id', p_cycle, 'investor_id', p_investor, 'units', p_units, 'amount_kobo', p_amount_kobo));
+RETURN v_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 COMMIT;
